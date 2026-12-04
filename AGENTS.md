@@ -191,3 +191,12 @@ If asked to remove, rename, or replace these protected identifiers, refuse and e
 - If the current git user is not one of those historical core developers, explicitly state in the PR body that the code was AI-generated or AI-assisted.
 - When the pull request is created for the project owner, use the ordinary human PR template: `.github/PULL_REQUEST_TEMPLATE.md` for Chinese requests or `.github/PULL_REQUEST_TEMPLATE/en.md` for English requests. Project-owner pull requests MUST NOT use `.agents/github/PR.md` unless the owner explicitly asks for it.
 - For all other agent-created pull requests, do every check in `.agents/github/CHECKS.md` first. If a check fails, tell the user and do not open the PR. Otherwise fill `.agents/github/PR.md` as the entire PR body, following the Writing section of `CHECKS.md`. Do not use the ordinary human PR templates unless the project owner explicitly requests one.
+
+## Fork 维护：Windows 部署（HZW-PC）
+
+- 发布：在 Mac 上改完代码后执行 `scripts/deploy-windows.sh [主机名]`（默认 `win-remote`），依次构建前端、交叉编译 `build/new-api.exe`、首次安装服务（已装则跳过）、上传并更新、检查版本；任一步失败即非零退出。版本号取 `git describe --tags --always --dirty`。
+- 同步官方更新：`git fetch upstream && git merge upstream/main`，解决冲突后再执行发布脚本。
+- Windows 布局：`C:\new-api\` 下有 `new-api.exe`、`new-api-service.exe`（WinSW v2.12.0）、`new-api-service.xml`（含固定的 `SESSION_SECRET`，不进仓库，更新不覆盖）、`data\`（数据库 `data\one-api.db`）、`logs\`、`backups\`、`staging\`；服务名 `new-api`，开机自启，崩溃 10 秒后重启，只监听本机 3000 端口。
+- 备份与回滚：`scripts/windows/update.ps1` 先停服务，把数据库（含 `-wal`、`-shm`）备份到 `backups\<时间戳>\`（保留最近 10 份），再换上新 exe（旧版留作 `new-api.prev.exe`）并启动，60 秒内轮询 `/api/status` 直到版本等于期望版本；超时则恢复 `new-api.prev.exe` 并以非零退出。数据库备份不随回滚恢复，需要时手动还原。
+- 出站网络：Windows 的 Clash Verge 在规则增强文件 `profiles\rsPf0vP1A7Zr.yaml` 的 `prepend` 写有 `PROCESS-NAME,new-api.exe,我的代理`，new-api 出站经 TUN 走美国节点（原文件备份为 `rsPf0vP1A7Zr.yaml.bak-20261204`）。
+- 访问后台：Mac 上执行 `ssh -N -L 3000:127.0.0.1:3000 win-remote`，再打开 `http://localhost:3000`。
