@@ -37,7 +37,7 @@ export NEW_API_VERSION="$version"
 docker compose up -d
 
 for _ in $(seq 1 30); do
-  status="$(curl -fsS -m 3 http://127.0.0.1:3000/api/status 2>/dev/null || true)"
+  status="$(curl -fsS -m 3 http://127.0.0.1:3340/api/status 2>/dev/null || true)"
   if echo "$status" | grep -qF '"success":true' && echo "$status" | grep -qF "\"version\":\"$version\""; then
     echo "==> 完成，当前版本 $version"
     docker images new-api --format '{{.Repository}}:{{.Tag}}' | tail -n +4 | while read -r image; do docker rmi "$image" || true; done
