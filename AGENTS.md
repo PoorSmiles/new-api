@@ -192,11 +192,12 @@ If asked to remove, rename, or replace these protected identifiers, refuse and e
 - When the pull request is created for the project owner, use the ordinary human PR template: `.github/PULL_REQUEST_TEMPLATE.md` for Chinese requests or `.github/PULL_REQUEST_TEMPLATE/en.md` for English requests. Project-owner pull requests MUST NOT use `.agents/github/PR.md` unless the owner explicitly asks for it.
 - For all other agent-created pull requests, do every check in `.agents/github/CHECKS.md` first. If a check fails, tell the user and do not open the PR. Otherwise fill `.agents/github/PR.md` as the entire PR body, following the Writing section of `CHECKS.md`. Do not use the ordinary human PR templates unless the project owner explicitly requests one.
 
-## Fork 维护：Windows 部署（HZW-PC）
+## Fork 维护：Mac mini 部署
 
-- 发布：在 Mac 上改完代码后执行 `scripts/deploy-windows.sh [主机名]`（默认 `win-remote`），依次构建前端、交叉编译 `build/new-api.exe`、首次安装服务（已装则跳过）、上传并更新、检查版本；任一步失败即非零退出。版本号取 `git describe --tags --always --dirty`。
-- 同步官方更新：`git fetch upstream && git merge upstream/main`，解决冲突后再执行发布脚本。
-- Windows 布局：`C:\new-api\` 下有 `new-api.exe`、`new-api-service.exe`（WinSW v2.12.0）、`new-api-service.xml`（含固定的 `SESSION_SECRET`，不进仓库，更新不覆盖）、`data\`（数据库 `data\one-api.db`）、`logs\`、`backups\`、`staging\`；服务名 `new-api`，开机自启，崩溃 10 秒后重启，只监听本机 3000 端口。
-- 备份与回滚：`scripts/windows/update.ps1` 先停服务，把数据库（含 `-wal`、`-shm`）备份到 `backups\<时间戳>\`（保留最近 10 份），再换上新 exe（旧版留作 `new-api.prev.exe`）并启动，60 秒内轮询 `/api/status` 直到版本等于期望版本；超时则恢复 `new-api.prev.exe` 并以非零退出。数据库备份不随回滚恢复，需要时手动还原。
-- 出站网络：Windows 的 Clash Verge 在规则增强文件 `profiles\rsPf0vP1A7Zr.yaml` 的 `prepend` 写有 `PROCESS-NAME,new-api.exe,我的代理`，new-api 出站经 TUN 走美国节点（原文件备份为 `rsPf0vP1A7Zr.yaml.bak-20261204`）。
-- 访问后台：Mac 上执行 `ssh -N -L 3000:127.0.0.1:3000 win-remote`，再打开 `http://localhost:3000`。
+- 发布：在 Mac 上改完代码并提交后执行 `scripts/deploy-mac-mini.sh [主机名]`（默认 `company-mac-mini`）。工作区有未提交改动时拒绝发布；版本号取 `git describe --tags --always`。脚本用 `git archive HEAD` 打包源码，解到 Mac mini 的 `/Users/rice/new-api/src` 并写入 `VERSION`，上传 `scripts/mac-mini/compose.yaml` 与 `update.sh`，再远程执行 `update.sh <版本>`；任一步失败即非零退出。
+- 同步官方更新：`git fetch upstream && git merge upstream/main`，解决冲突后再执行发布脚本。官方 `docker-compose.yml`、`Dockerfile` 不改，fork 专用文件只放 `scripts/mac-mini/`。
+- Mac mini 布局：`/Users/rice/new-api/` 下有 `compose.yaml`、`update.sh`、`.env`（postgres、redis 密码与 `SESSION_SECRET`，首次发布自动生成，权限 600，不进仓库，更新不覆盖）、`src/`（本次源码）、`data/`、`logs/`、`backups/`。Docker Compose 项目名 `new-api`，三个容器 `new-api`、`postgres`（15，数据在命名卷 `pg_data`）、`redis`，均 `restart: always`；new-api 只绑定 `127.0.0.1:3000`。
+- 备份与回滚：`update.sh` 在本机构建镜像 `new-api:<版本>`；若 postgres 已在运行，先 `pg_dump` 到 `backups/<时间戳>.sql.gz`（保留最近 10 份）；用新版本 `docker compose up -d` 后 60 秒内轮询 `/api/status`，直到 `success` 为 true 且版本等于期望版本；超时则用上一个版本重新 `up -d` 并非零退出（首次部署无上一版，直接非零退出）。成功后只保留最近 3 个 `new-api:*` 镜像。数据库备份不随回滚恢复，需要时手动还原。
+- 出站网络：容器的 `HTTPS_PROXY`/`HTTP_PROXY` 固定为 `http://host.docker.internal:7899`，指向 Mac mini 上 Clash Verge 在 `profiles/Merge.yaml` 里配置的专用监听 `new-api-us`（`127.0.0.1:7899`，`proxy: US-PROXY-NODE`），不经过分流规则，出口固定为美国（原文件备份为 `Merge.yaml.bak-20261207`）。Clash 不可用时请求失败，不会直连。渠道的「代理」字段必须留空，否则会覆盖这个环境代理。
+- 访问后台：Mac 上执行 `ssh -N -L 3000:127.0.0.1:3000 company-mac-mini`，再打开 `http://localhost:3000`。
+- Docker Desktop 需 rice 登录后才运行（设置里需开启登录时启动，内存保持默认）；Mac mini 重启后需先登录。
